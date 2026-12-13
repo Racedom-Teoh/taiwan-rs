@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台灣森林遙測｜研究工作台（NDVI 對比）</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:system-ui,"Noto Sans TC",sans-serif;background:#0d1512;color:#e8f0ea}
+#map,#mapL{position:absolute;inset:0}#mapL{display:none;pointer-events:none;z-index:600}
+#topbar{position:absolute;z-index:1002;left:12px;right:12px;top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;background:rgba(13,21,18,.94);border:1px solid #2c4638;border-radius:14px;padding:8px 12px;backdrop-filter:blur(6px)}
+#topbar .brand{font-weight:700;font-size:15px;white-space:nowrap}
+#topbar .grp{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+#topbar .glab{font-size:11px;color:#7fae92;letter-spacing:.1em}
+#topYear{font-size:15px;font-weight:700;color:#7fd6a8;min-width:86px}
+#bar{position:absolute;z-index:1000;left:12px;top:76px;width:252px;max-height:calc(100vh - 88px);overflow:auto;background:rgba(13,21,18,.94);border:1px solid #2c4638;border-radius:14px;padding:14px;backdrop-filter:blur(6px)}
+#bar h1{font-size:17px;margin:0}#sub{font-size:11.5px;color:#9db8a8;margin:2px 0 8px}
+.sec{font-size:11px;letter-spacing:.14em;color:#7fae92;margin:13px 0 6px}
+#year{width:100%}#yearLab{font-size:27px;font-weight:700;line-height:1.05}
+#meta{font-size:11.5px;color:#b9d2c2;background:#12241a;border:1px solid #24402f;border-radius:9px;padding:7px 9px;line-height:1.55;margin-top:6px}
+button{background:#1d3328;color:#e8f0ea;border:1px solid #355845;border-radius:9px;padding:6px 9px;cursor:pointer;font-size:12.5px;margin:2px 2px 2px 0}
+button.on{background:#2e7d4f;border-color:#2e7d4f;color:#fff}button:hover{filter:brightness(1.25)}
+select,input[type=number]{background:#12241a;color:#e8f0ea;border:1px solid #355845;border-radius:8px;padding:5px}
+label{display:flex;align-items:center;gap:7px;font-size:13px;padding:2.5px 0;cursor:pointer}
+input[type=range]{accent-color:#43b581}input[type=color]{width:32px;height:24px;border:0;background:none;padding:0}
+.row{display:flex;align-items:center;gap:7px;font-size:12.5px}.row input[type=range]{flex:1}
+#legend{display:none;margin-top:7px;font-size:11px;color:#cfe3d6}
+#legend .grad{height:10px;border-radius:5px;background:linear-gradient(90deg,#a50026,#d73027,#fdae61,#ffffbf,#a6d96a,#1a9850,#006837)}
+#legend .lab{display:flex;justify-content:space-between}
+#formula{font-size:11.5px;color:#9db8a8;margin-top:4px}
+#msg{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);bottom:62px;max-width:92vw;background:rgba(13,21,18,.94);border:1px solid #355845;border-radius:10px;padding:8px 14px;font-size:13px;display:none;text-align:center}
+#swipe{position:absolute;z-index:900;left:15%;width:70%;bottom:16px;display:none;height:28px}
+#cmpLine{position:absolute;z-index:850;top:0;bottom:0;width:2px;background:#43b581;display:none;pointer-events:none}
+#cmpLab{position:absolute;z-index:900;top:76px;right:12px;display:none;gap:8px}
+#cmpLab span{background:rgba(13,21,18,.92);border:1px solid #43b581;border-radius:9px;padding:6px 12px;font-weight:700;font-size:14px}
+#results{font-size:12px;max-height:190px;overflow:auto;margin-top:6px}
+#results a{color:#7fd6a8}.scene{border-top:1px solid #2c4638;padding:6px 0}.scene img{width:100%;border-radius:6px;margin-top:4px}
+details{font-size:11.5px;color:#b9d2c2;line-height:1.6;margin-top:10px}summary{cursor:pointer;color:#7fae92}
+.leaflet-control-attribution{font-size:10px!important;background:rgba(255,255,255,.75)!important}
+@media(max-width:640px){#bar{width:218px;padding:10px;top:128px;max-height:calc(100vh - 140px)}#yearLab{font-size:22px}#barToggle{display:block!important;top:auto!important;bottom:52px}#cmpLab{top:128px}#topbar{padding:6px 8px}}
+</style></head><body>
+<div id="map"></div><div id="mapL"></div>
+<div id="cmpLab"><span id="labL"></span><span id="labR"></span></div>
+<div id="cmpLine"></div>
+<input id="swipe" type="range" min="0" max="100" value="50" aria-label="左右對比滑桿">
+<div id="msg"></div>
+
+<header id="topbar">
+ <span class="brand">🌲 台灣森林遙測</span><span id="topYear">2025</span>
+ <span class="grp"><span class="glab">指標</span><div id="idxBtns">
+  <button data-idx="ndvi">NDVI</button><button data-idx="evi">EVI</button><button data-idx="ndmi">NDMI</button><button data-idx="nbr">NBR</button>
+ </div></span>
+ <span class="grp"><span class="glab">左右對比</span>
+  <select id="cmpMode" aria-label="對比模式"><option value="ndvi" selected>NDVI 對比</option><option value="evi">EVI 對比</option><option value="true">真彩對比</option></select>
+  <input id="yL" type="number" min="1984" max="2026" value="2008" style="width:64px" aria-label="左年"><span>vs</span><input id="yR" type="number" min="1984" max="2026" value="2025" style="width:64px" aria-label="右年">
+  <button id="cmpBtn">開啟對比</button></span>
+ <span class="grp"><span class="glab">下載</span> <button id="pngBtn">⬇ 地圖 PNG</button><button id="sceneBtn">查原始景</button>
+ <button id="pointBtn">點查 NDVI</button><button id="citeBtn">⬇ 引用 BibTeX</button></span>
+</header>
+<button id="barToggle" style="position:absolute;z-index:1001;left:12px;top:12px;display:none">☰ 工具</button>
+<aside id="bar">
+ <div id="sub">研究工作台 · 免費公開 · 可重現</div>
+ <div style="font-size:12px;color:#cfe3d6;background:#12241a;border-radius:8px;padding:6px 8px">① 拉年份　② 點 NDVI　③ 開左右對比拖滑桿</div>
+
+ <div class="sec">年份 / 季節（同季比較）</div>
+ <div id="yearLab">2025</div><div id="sensorLab" style="font-size:12px;color:#7fd6a8"></div>
+ <input id="year" aria-label="年份" type="range" min="1984" max="2026" step="1" value="2025">
+ <div class="row"><span>1984</span><span style="flex:1"></span>
+  <select id="season" aria-label="季節"><option value="01-17">冬 1月</option><option value="04-23">春 4月</option><option value="07-12" selected>夏 7月</option><option value="10-16">秋 10月</option></select>
+  <span>2026</span></div>
+ <div style="display:flex;justify-content:space-between;font-size:10px;color:#7fae92"><span>Landsat</span><span>MODIS</span><span>Sentinel-2</span></div>
+ <div id="meta">載入中…</div>
+
+ <div class="sec">指標圖例（上方點指標）</div>
+ 
+ <div id="formula"></div>
+ <div class="row"><span>透明</span><input id="idxOp" type="range" min="20" max="100" value="88"></div>
+ <div id="legend"><div class="grad"></div><div class="lab"><span>-0.2 裸土/水</span><span>0.2 疏</span><span>0.5 中</span><span>0.9 茂密森林</span></div></div>
+
+ <div class="sec">對比說明（上方開對比）</div>
+
+ <div style="font-size:11px;color:#9db8a8">NDVI/EVI 對比：MODIS 16天合成、同季、同色階（2000–2026）；差異含物候與雲殘留，不可直接當變化量</div>
+
+ <div class="sec">研究情境（一鍵設定）</div>
+ <div>
+  <button data-preset="typhoon">颱風擾動</button><button data-preset="fire">火災</button><button data-preset="landslide">崩塌復育</button><button data-preset="carbon">碳匯</button><button data-preset="phenology">物候</button>
+ </div>
+
+ <details><summary class="sec">疊加圖層 ▸</summary>
+ <label><input type="checkbox" class="ov" value="labels"> 地名標籤</label>
+ <label><input type="checkbox" class="ov" value="city"> 縣市界</label>
+ <label><input type="checkbox" class="ov" value="town"> 鄉鎮界</label>
+ <label><input type="checkbox" class="ov" value="landuse"> 國土利用</label>
+ <label><input type="checkbox" class="ov" value="photo"> 台灣正射影像</label>
+ <div class="row"><span>透明</span><input id="ovOp" type="range" min="10" max="100" value="80"></div>
+
+ </details>
+ <details><summary class="sec">繪圖量測 ▸</summary>
+ <div><button data-draw="point">📍點</button><button data-draw="line">╱線</button><button data-draw="poly">⬠面</button><button id="drawDone">完成</button></div>
+ <div class="row"><input id="dColor" type="color" value="#ff5252"><span>線寬</span><input id="dWidth" type="range" min="1" max="10" value="3"></div>
+ <div id="measure" style="font-size:12.5px;color:#b9d2c2"></div>
+ <button id="geoDl">⬇ GeoJSON</button><button id="drawClear">清除</button>
+
+ </details>
+ <details open><summary class="sec">查景結果（上方查原始景）▸</summary>
+
+ <div id="results" style="color:#9db8a8">點地圖選位置後可查景/點查</div>
+
+ </details>
+ <details><summary>方法與限制（論文必讀）</summary>
+  NDVI=(NIR−Red)/(NIR+Red)；EVI=2.5(NIR−Red)/(NIR+6Red−7.5Blue+1)；NDMI=(NIR−SWIR1)/(NIR+SWIR1)；NBR=(NIR−SWIR2)/(NIR+SWIR2)。<br>
+  NDVI/EVI 圖層為 MODIS MOD13Q1 16天合成 250m（選低雲、低視角、高值像元），同季比較才有意義；跨感測器（Landsat/MODIS/Sentinel-2）數值不可直接定量相減。<br>
+  NDMI/NBR 為 Sentinel-2 L2A 單景 10m 即時計算，範圍限單景、受雲與陰影影響，日期雲量標示於訊息列。<br>
+  NDVI 在茂密森林會飽和（EVI 較佳）；地形陰影（陡坡、冬季）會壓低 NDVI；碳匯/生物量推估需地面樣區校正。本站為探索與前處理工具，不取代地面驗證與分類精度評估（OA/kappa）。
+ </details>
+ <div style="font-size:11px;color:#7fae92;margin-top:8px">來源：EOX Sentinel-2 cloudless、NASA GIBS（Landsat WELD/MODIS MOD13Q1）、NLSC、Earth Search STAC、TiTiler。免費公開、需標示來源。</div>
+</aside>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const msg=(t,ms=5000)=>{const m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(m._t);m._t=setTimeout(()=>m.style.display='none',ms);};
+const season=()=>$('season').value;
+const gibs=(layer,date,level,fmt='jpg')=>`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${date}/GoogleMapsCompatible_Level${level}/{z}/{y}/{x}.${fmt}`;
+
+// ---------- 底圖：1984-2026 免費年份接力 ----------
+function baseFor(y){
+  if(y>=2016&&y!==2017&&y<=2025){
+    const name=y===2016?'s2cloudless_3857':`s2cloudless-${y}_3857`;
+    return{url:`https://tiles.maps.eox.at/wmts/1.0.0/${name}/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg`,
+      sensor:'Sentinel-2 cloudless 年度無雲鑲嵌',res:'10 m',date:y+' 年鑲嵌',max:16,
+      attr:'Sentinel-2 cloudless by EOX (modified Copernicus Sentinel data)',cite:'EOX Sentinel-2 cloudless'};
+  }
+  if(y<2000){
+    // WELD 只有 1984/85/88/89/90/98/99 年（GIBS capabilities 查證），缺年顯示最近年並明示，不冒充該年
+    const epochs=[1984,1985,1988,1989,1990,1998,1999];
+    const ep=epochs.reduce((a,b)=>Math.abs(b-y)<Math.abs(a-y)?b:a);
+    return{url:gibs('Landsat_WELD_CorrectedReflectance_TrueColor_Global_Annual',`${ep}-12-01`,12),
+      sensor:'Landsat WELD 年度鑲嵌',res:'30 m',date:ep===y?y+' 年鑲嵌':`⚠ ${y} 年無 WELD 資料，顯示最近的 ${ep} 年（勿當 ${y} 年）`,max:12,
+      attr:'NASA GIBS / Landsat WELD',cite:'NASA GIBS Landsat WELD'};
+  }
+  // MODIS 真彩產製延遲約 11 天（2026-12-13 實測最新 12-02），取 14 天前避免 404；2000 年冬季尚無 MODIS，改 2000-03-05
+  const d=y>=2026?new Date(Date.now()-864e5*14).toISOString().slice(0,10):(y===2000&&season()==='01-17'?'2000-03-05':`${y}-${season()}`);
+  return{url:gibs('MODIS_Terra_CorrectedReflectance_TrueColor',d,9),
+    sensor:'MODIS Terra 真彩（單日，可能有雲）',res:'250 m',date:d,max:9,
+    attr:'NASA GIBS / MODIS Terra',cite:'NASA GIBS MODIS Terra'};
+}
+const map=L.map('map',{zoomControl:false}).setView([23.7,120.95],8);
+L.control.zoom({position:'bottomright'}).addTo(map);
+L.control.scale({imperial:false,position:'bottomright'}).addTo(map);
+let baseLayer=null,curMeta=null;
+function tileErr(name){let n=0;return()=>{if(++n===4)msg(`⚠ ${name} 載入失敗：換季節或年份；若持續失敗可能是服務暫時中斷`,6000);};}
+function setBase(y){
+  const b=baseFor(y);curMeta=b;
+  const nl=L.tileLayer(b.url,{maxZoom:18,maxNativeZoom:b.max,attribution:b.attr,crossOrigin:true});
+  nl.on('tileerror',tileErr(y+' 年底圖'));
+  nl.addTo(map);if(baseLayer)map.removeLayer(baseLayer);baseLayer=nl;baseLayer.bringToBack();
+  $('yearLab').textContent=y;$('topYear').textContent=y+' 年';$('sensorLab').textContent=b.sensor+' · '+b.res;
+  $('meta').innerHTML=`<b>${b.sensor}</b> ${b.res}<br>${b.date}｜公開資料需標示來源`;
+  return b;
+}
+setBase(2025);
+$('barToggle').addEventListener('click',()=>{const b=$('bar');b.style.display=b.style.display==='none'?'block':'none';});
+let yearTimer;
+function yearChanged(){document.querySelectorAll('[data-preset]').forEach(b=>b.classList.remove('on'));const y=+$('year').value;$('yearLab').textContent=y;$('topYear').textContent=y+' 年';
+  clearTimeout(yearTimer);yearTimer=setTimeout(()=>{setBase(y);refreshIndex();if(cmpOn)startCompare();},280);}
+$('year').addEventListener('input',yearChanged);
+$('season').addEventListener('change',()=>{setBase(+$('year').value);refreshIndex();if(cmpOn)startCompare();});
+
+// ---------- 疊加 ----------
+const NLSC=c=>`https://wmts.nlsc.gov.tw/wmts/${c}/default/GoogleMapsCompatible/{z}/{y}/{x}`;
+const overlays={
+ labels:L.tileLayer(NLSC('EMAP2'),{maxZoom:19,opacity:.8,crossOrigin:true,attribution:'內政部國土測繪中心'}),
+ city:L.tileLayer(NLSC('CITY'),{maxZoom:17,opacity:.8,crossOrigin:true}),
+ town:L.tileLayer(NLSC('TOWN'),{maxZoom:17,opacity:.8,crossOrigin:true}),
+ landuse:L.tileLayer(NLSC('LUIMAP'),{maxZoom:18,opacity:.8,crossOrigin:true}),
+ photo:L.tileLayer(NLSC('PHOTO2'),{maxZoom:19,opacity:.8,crossOrigin:true,attribution:'內政部國土測繪中心'})
+};
+document.querySelectorAll('.ov').forEach(cb=>cb.addEventListener('change',()=>{
+  cb.checked?overlays[cb.value].addTo(map):map.removeLayer(overlays[cb.value]);}));
+$('ovOp').addEventListener('input',e=>Object.values(overlays).forEach(l=>l.setOpacity(e.target.value/100)));
+
+// ---------- 植生指標 ----------
+let idxLayer=null,curIdx=null,idxMeta='';
+const IDX={
+ // TiTiler expression 用位置波段 b1/b2…（對應 assets 順序），寫資產名會回 400（2026-12-13 實測）
+ ndvi:{name:'NDVI',formula:'(NIR−Red)/(NIR+Red)',gibs:'MODIS_Terra_L3_NDVI_16Day',s2:{assets:['nir','red'],expr:'(b1-b2)/(b1+b2)'}},
+ evi:{name:'EVI',formula:'2.5(NIR−Red)/(NIR+6Red−7.5Blue+1)',gibs:'MODIS_Terra_L3_EVI_16Day',s2:{assets:['nir','red','blue'],expr:'2.5*(b1-b2)/(b1+6*b2-7.5*b3+10000)'}},
+ ndmi:{name:'NDMI',formula:'(NIR−SWIR1)/(NIR+SWIR1)',s2:{assets:['nir','swir16'],expr:'(b1-b2)/(b1+b2)'}},
+ nbr:{name:'NBR',formula:'(NIR−SWIR2)/(NIR+SWIR2)',s2:{assets:['nir','swir22'],expr:'(b1-b2)/(b1+b2)'}}
+};
+function idxDate(y){if(y>=2026){const d=new Date(Date.now()-864e5*24);const start=new Date(Date.UTC(d.getUTCFullYear(),0,1));const doy=Math.floor((d-start)/864e5);return new Date(start.getTime()+Math.floor(doy/16)*16*864e5).toISOString().slice(0,10);}
+  if(y===2000&&season()==='01-17')return '2000-03-05'; // MODIS NDVI 自 2000-03-05 起
+  if(y===2000&&season()==='04-23')return '2000-04-06'; // 2000-04-22/05-08 合成期台灣圖磚為空（實測），用前一期
+  return `${y}-${season()}`;}
+function idxTile(key,y){
+  const cfg=IDX[key],d=idxDate(y);
+  return L.tileLayer(gibs(cfg.gibs,d,9,'png'),{maxZoom:18,maxNativeZoom:9,opacity:$('idxOp').value/100,crossOrigin:true,attribution:'NASA GIBS MODIS MOD13Q1'});
+}
+function clearIdx(){if(idxLayer){map.removeLayer(idxLayer);idxLayer=null;}$('legend').style.display='none';$('formula').textContent='';}
+async function s2Scene(year,pt){
+  // 景必須涵蓋目標點；同季優先、找不到自動放寬（實際日期會標示，不冒充同季）
+  const m=+season().slice(0,2),pad=n=>String(n).padStart(2,'0');
+  const win=(a,b)=>`${year}-${pad(Math.max(1,a))}-01T00:00:00Z/${year}-${pad(Math.min(12,b))}-28T23:59:59Z`;
+  for(const [dt,cloud,label] of [[win(m,m),25,'同季'],[win(m-2,m+2),25,'同季±2月'],[win(1,12),25,'全年'],[win(1,12),40,'全年雲量<40%']]){
+    const body={collections:['sentinel-2-l2a'],intersects:{type:'Point',coordinates:[pt.lng,pt.lat]},
+      datetime:dt,query:{'eo:cloud_cover':{lt:cloud}},limit:1,
+      sortby:[{field:'properties.eo:cloud_cover',direction:'asc'}]};
+    const r=await fetch('https://earth-search.aws.element84.com/v1/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(!r.ok)throw new Error('STAC HTTP '+r.status);
+    const d=await r.json();
+    if(d.features?.length){d.features[0]._win=label;return d.features[0];}
+  }
+  throw new Error(year+' 年此位置無低雲 Sentinel-2 景（2015–16 覆蓋稀疏），換年份或移動地圖');
+}
+function titilerUrl(f,cfg){
+  const itemUrl=`https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/${f.id}`;
+  const q=new URLSearchParams();q.set('url',itemUrl);
+  cfg.s2.assets.forEach(a=>q.append('assets',a));
+  q.set('expression',cfg.s2.expr);q.set('rescale','-0.2,0.9');q.set('colormap_name','rdylgn');
+  return `https://titiler.xyz/stac/tiles/WebMercatorQuad/{z}/{x}/{y}.png?${q.toString()}`;
+}
+async function loadIndex(key){
+  clearIdx();curIdx=key;
+  document.querySelectorAll('#idxBtns button').forEach(b=>b.classList.toggle('on',b.dataset.idx===key));
+  if(!key)return;
+  const year=+$('year').value,cfg=IDX[key];
+  $('legend').style.display='block';$('formula').textContent=cfg.name+' = '+cfg.formula;
+  try{
+    if(cfg.gibs){
+      if(year<2000)throw new Error(cfg.name+' MODIS 圖層自 2000 年起，請把年份拉到 2000 之後（1984–1999 只有 Landsat 真彩）');
+      idxLayer=idxTile(key,year);
+      idxLayer.on('tileerror',tileErr(cfg.name+' '+idxDate(year)));
+      idxLayer.addTo(map);idxMeta=`${cfg.name} MODIS MOD13Q1 16天合成 250m ${idxDate(year)}`;
+      msg(`${cfg.name} · MODIS MOD13Q1 250m · ${idxDate(year)} 起16天合成 · 雲/陰影已由產品 QA 處理`);
+    }else{
+      if(year<2015)throw new Error(cfg.name+' 需 Sentinel-2（2015 年後）');
+      msg(`查詢 ${year} 年低雲 Sentinel-2 景中…`);
+      const f=await s2Scene(year,map.getCenter());
+      idxLayer=L.tileLayer(titilerUrl(f,cfg),{maxZoom:18,opacity:$('idxOp').value/100,crossOrigin:true,attribution:'Sentinel-2 via TiTiler'});
+      idxLayer.on('tileerror',tileErr(cfg.name+' 單景 '+f.id));
+      idxLayer.addTo(map);
+      idxMeta=`${cfg.name} Sentinel-2 L2A 10m ${f.properties.datetime.slice(0,10)} 雲量${(+f.properties['eo:cloud_cover']).toFixed(0)}% 景號${f.id}`;
+      msg(`${cfg.name} · Sentinel-2 10m · ${f.properties.datetime.slice(0,10)}（${f._win}）· 雲量 ${(+f.properties['eo:cloud_cover']).toFixed(0)}%（單景範圍，涵蓋地圖中心）`,6500);
+    }
+  }catch(e){msg('⚠ '+e.message,6500);clearIdx();curIdx=null;
+    document.querySelectorAll('#idxBtns button').forEach(b=>b.classList.remove('on'));}
+}
+document.querySelectorAll('#idxBtns button').forEach(b=>b.addEventListener('click',()=>loadIndex(curIdx===b.dataset.idx?null:b.dataset.idx)));
+$('idxOp').addEventListener('input',e=>{[idxLayer,cmpLayerL,cmpLayerR].forEach(l=>l&&l.setOpacity(e.target.value/100));});
+function refreshIndex(){if(curIdx&&!cmpOn)loadIndex(curIdx);}
+
+// ---------- 左右對比：真彩 / NDVI / EVI ----------
+const mapL=L.map('mapL',{zoomControl:false,attributionControl:false,interactive:false});
+let cmpOn=false,cmpLayerL=null,cmpLayerR=null;
+function syncL(){mapL.setView(map.getCenter(),map.getZoom(),{animate:false});}
+map.on('move zoom',()=>{if(cmpOn)syncL();});
+function applySwipe(){const v=$('swipe').value;$('mapL').style.clipPath=`inset(0 ${100-v}% 0 0)`;$('cmpLine').style.left=v+'%';}
+$('swipe').addEventListener('input',applySwipe);
+function startCompare(){
+  const mode=$('cmpMode').value;let yL=Math.min(2026,Math.max(1984,+$('yL').value||2008)),yR=Math.min(2026,Math.max(1984,+$('yR').value||2025));$('yL').value=yL;$('yR').value=yR;
+  if(yL===yR){msg('⚠ 左右同一年看不出變化，請改一個年份',5000);return false;}
+  if(mode!=='true'&&(yL<2000||yR<2000||yL>2026||yR>2026)){msg('⚠ NDVI/EVI 對比需 2000 年後（MODIS），請改年份或切真彩對比',6500);return false;}
+  if(cmpLayerL)mapL.removeLayer(cmpLayerL);
+  if(cmpLayerR)map.removeLayer(cmpLayerR);
+  if(idxLayer){map.removeLayer(idxLayer);idxLayer=null;} // 對比時移除單圖指標層，避免右側雙層疊加
+  if(mode==='true'){
+    setBase(yR);$('year').value=yR;
+    const b=baseFor(yL);
+    cmpLayerL=L.tileLayer(b.url,{maxZoom:18,maxNativeZoom:b.max,crossOrigin:true}).addTo(mapL);
+    $('labL').textContent='◀ '+b.date;$('labR').textContent=baseFor(yR).date+' ▶';$('legend').style.display='none';$('formula').textContent='';
+  }else{
+    // NDVI/EVI 對比：左右同感測器、同季、同色階，只差年份
+    cmpLayerR=idxTile(mode,yR);cmpLayerR.addTo(map);
+    cmpLayerL=idxTile(mode,yL);cmpLayerL.addTo(mapL);
+    cmpLayerR.on('tileerror',tileErr(IDX[mode].name+' '+yR));
+    cmpLayerL.on('tileerror',tileErr(IDX[mode].name+' '+yL));
+    $('legend').style.display='block';
+    $('formula').textContent=IDX[mode].name+' = '+IDX[mode].formula+'（MODIS 16天合成，同季同色階）';
+    $('labL').textContent=`◀ ${idxDate(yL)} ${IDX[mode].name}`;$('labR').textContent=`${idxDate(yR)} ${IDX[mode].name} ▶`;
+    msg(`${IDX[mode].name} 對比：左 ${yL} vs 右 ${yR}，同季（${season()}）16天合成，拖下方滑桿`,6500);
+  }
+  $('mapL').style.display='block';$('swipe').style.display='block';$('cmpLine').style.display='block';$('cmpLab').style.display='flex';
+  syncL();applySwipe();
+  return true;
+}
+$('cmpBtn').addEventListener('click',()=>{
+  if(!cmpOn){if(startCompare()){cmpOn=true;$('cmpBtn').textContent='關閉對比';$('cmpBtn').classList.add('on');}}
+  else{cmpOn=false;$('mapL').style.display='none';$('swipe').style.display='none';$('cmpLine').style.display='none';$('cmpLab').style.display='none';
+    if(cmpLayerR){map.removeLayer(cmpLayerR);cmpLayerR=null;}
+    $('cmpBtn').textContent='開啟對比';$('cmpBtn').classList.remove('on');refreshIndex();}
+});
+$('cmpMode').addEventListener('change',()=>{if(cmpOn)startCompare();});
+['yL','yR'].forEach(id=>$(id).addEventListener('change',()=>{if(cmpOn)startCompare();}));
+
+// ---------- 研究情境預設 ----------
+const PRESETS={
+ typhoon:{mode:'ndvi',yL:2008,yR:2009,idx:'ndvi',note:'颱風擾動：莫拉克（2009）前後同季 NDVI 對比；注意雲與崩塌混淆，建議疊縣市界定位'},
+ fire:{mode:'true',yL:2020,yR:2021,idx:'nbr',note:'火災：玉山 2021 火災，NBR 單景判讀燒傷；正式評估需火災前後 dNBR、燒傷分級門檻與地面驗證'},
+ landslide:{mode:'ndvi',yL:2009,yR:2025,idx:'ndvi',note:'崩塌復育：莫拉克後長期 NDVI 恢復；夏季陰影較少，建議夏同季比較'},
+ carbon:{mode:'ndvi',yL:2000,yR:2025,idx:'evi',note:'碳匯：EVI 對高生物量較不飽和；推估碳存量必須地面樣區迴歸校正並報告 R²/RMSE，不可直接換算'},
+ phenology:{mode:'ndvi',yL:2015,yR:2025,idx:'ndvi',note:'物候：切換季節看 NDVI 季節動態；入侵種判釋需特定物候期（如開花期）'}
+};
+document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('[data-preset]').forEach(x=>x.classList.toggle('on',x===b));const p=PRESETS[b.dataset.preset];
+  $('cmpMode').value=p.mode;$('yL').value=p.yL;$('yR').value=p.yR;$('year').value=p.yR;
+  setBase(p.yR);loadIndex(p.idx);
+  if(!cmpOn)$('cmpBtn').click();else startCompare();
+  msg(p.note,8000);
+}));
+
+// ---------- 繪圖量測 ----------
+let drawMode=null,drawPts=[],drawTemp=null;
+const drawn=L.featureGroup().addTo(map);
+document.querySelectorAll('[data-draw]').forEach(b=>b.addEventListener('click',()=>{
+  drawMode=b.dataset.draw;drawPts=[];msg({point:'點地圖放點',line:'點地圖加節點，按「完成」',poly:'點地圖加節點，按「完成」'}[drawMode]);}));
+const style=()=>({color:$('dColor').value,weight:+$('dWidth').value,fillColor:$('dColor').value,fillOpacity:.25});
+const fmtM=m=>m>=1000?(m/1000).toFixed(2)+' km':m.toFixed(0)+' m';
+function finishDraw(){
+  if(!drawMode||!drawPts.length)return;
+  if(drawTemp){map.removeLayer(drawTemp);drawTemp=null;}
+  let layer,info='';
+  if(drawMode==='point'){layer=L.circleMarker(drawPts[0],{...style(),radius:7});info=`${drawPts[0].lat.toFixed(5)}, ${drawPts[0].lng.toFixed(5)}`;}
+  else if(drawMode==='line'){layer=L.polyline(drawPts,style());let d=0;
+    for(let i=1;i<drawPts.length;i++)d+=drawPts[i-1].distanceTo(drawPts[i]);info='長度 '+fmtM(d);}
+  else{layer=L.polygon(drawPts,style());const R=6371000;let a=0;const p=drawPts;
+    for(let i=0;i<p.length;i++){const j=(i+1)%p.length;
+      a+=(p[j].lng-p[i].lng)*Math.PI/180*(2+Math.sin(p[i].lat*Math.PI/180)+Math.sin(p[j].lat*Math.PI/180));}
+    a=Math.abs(a*R*R/2);info='面積 '+(a>=1e6?(a/1e6).toFixed(3)+' km²':(a/1e4).toFixed(2)+' 公頃');}
+  layer.addTo(drawn);$('measure').textContent=info;drawMode=null;drawPts=[];
+}
+$('drawDone').addEventListener('click',finishDraw);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drawMode){drawMode=null;drawPts=[];if(drawTemp){map.removeLayer(drawTemp);drawTemp=null;}msg('已取消繪圖');}});
+map.on('dblclick',()=>{if(drawMode&&drawMode!=='point')finishDraw();});
+$('drawClear').addEventListener('click',()=>{drawn.clearLayers();$('measure').textContent='';});
+$('dColor').addEventListener('input',()=>drawn.eachLayer(l=>l.setStyle&&l.setStyle(style())));
+$('dWidth').addEventListener('input',()=>drawn.eachLayer(l=>l.setStyle&&l.setStyle(style())));
+function download(name,content,type='application/json'){
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
+$('geoDl').addEventListener('click',()=>{
+  if(!drawn.getLayers().length)return msg('先畫點東西再下載');
+  const gj=drawn.toGeoJSON();gj.properties={base:curMeta?curMeta.sensor+' '+curMeta.date:'',year:+$('year').value,season:season(),index:idxMeta,compare:cmpOn?$('cmpMode').value+' '+$('yL').value+' vs '+$('yR').value:null,crs:'WGS84',exported:new Date().toISOString()};
+  download('taiwan-forest-drawing.geojson',JSON.stringify(gj,null,2));});
+
+// ---------- 點選 / 查景 / 點查 NDVI ----------
+let point={lat:23.47,lng:120.96},marker=null,lastScenes=[];
+map.on('click',e=>{
+  if(drawMode){drawPts.push(e.latlng);
+    if(drawMode==='point'){finishDraw();return;}
+    if(drawTemp)map.removeLayer(drawTemp);
+    drawTemp=(drawMode==='line'?L.polyline(drawPts,style()):L.polygon(drawPts,style())).addTo(map);
+    if(drawMode==='line'&&drawPts.length>1){let d=0;for(let i=1;i<drawPts.length;i++)d+=drawPts[i-1].distanceTo(drawPts[i]);$('measure').textContent='長度 '+fmtM(d)+'（雙擊完成）';}return;}
+  point=e.latlng;
+  if(marker)marker.setLatLng(point);else marker=L.marker(point).addTo(map);
+  msg(`已選點 ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}（WGS84）`);
+});
+$('sceneBtn').addEventListener('click',async()=>{
+  const year=+$('year').value,box=$('results');box.innerHTML='查詢中…';
+  const coll=year>=2015?'sentinel-2-l2a':'landsat-c2-l2';
+  const body={collections:[coll],bbox:[point.lng-.25,point.lat-.25,point.lng+.25,point.lat+.25],
+    datetime:`${year}-01-01T00:00:00Z/${year}-12-31T23:59:59Z`,limit:8,
+    sortby:[{field:'properties.datetime',direction:'desc'}],query:{'eo:cloud_cover':{lt:60}}};
+  try{
+    const r=await fetch('https://earth-search.aws.element84.com/v1/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const d=await r.json();lastScenes=d.features||[];
+    if(!lastScenes.length){box.innerHTML='此年份/位置無景，換年份試試';return;}
+    box.innerHTML=lastScenes.map(f=>{
+      const a=f.assets||{},thumb=a.thumbnail?.href||a.rendered_preview?.href;
+      const bands=Object.keys(a).filter(k=>/^(red|green|blue|nir|swir|coastal)/i.test(k)).slice(0,6);
+      return `<div class="scene"><b>${f.properties.datetime.slice(0,10)}</b> 雲量 ${(+f.properties['eo:cloud_cover']||0).toFixed(0)}%<br>
+      <span style="color:#9db8a8">${f.id}</span>
+      ${thumb?`<img loading="lazy" src="${thumb}" onerror="this.remove()">`:''}
+      ${bands.length?'<br>'+bands.map(b=>`<a href="${a[b].href}" target="_blank" rel="noopener">${b}⬇</a>`).join(' '):''}</div>`;
+    }).join('')+'<button id="csvBtn">⬇ 清單 CSV</button>';
+    $('csvBtn').addEventListener('click',()=>{
+      const rows=[['id','collection','date','cloud_cover','point_lat','point_lng','exported_utc'],
+        ...lastScenes.map(f=>[f.id,coll,f.properties.datetime,f.properties['eo:cloud_cover'],point.lat,point.lng,new Date().toISOString()])];
+      download('scenes.csv',rows.map(r=>r.map(v=>`"${String(v??'').replaceAll('"','""')}"`).join(',')).join('\n'),'text/csv');});
+  }catch(e){box.innerHTML='⚠ 查詢失敗：'+e.message;}
+});
+$('pointBtn').addEventListener('click',async()=>{
+  const year=Math.max(2015,+$('year').value);
+  msg(`查詢 ${year} 年低雲 Sentinel-2 景並點查 NDVI…`);
+  try{
+    const f=await s2Scene(year,point);
+    const itemUrl=`https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/${f.id}`;
+    const q=new URLSearchParams();q.set('url',itemUrl);q.append('assets','nir');q.append('assets','red');
+    q.set('expression','(b1-b2)/(b1+b2)'); // TiTiler 位置波段，資產名會 400
+    const r=await fetch(`https://titiler.xyz/stac/point/${point.lng},${point.lat}?${q.toString()}`);
+    if(!r.ok)throw new Error('TiTiler point HTTP '+r.status);
+    const d=await r.json();
+    const v=(d.values||d.data||[])[0];
+    if(v==null)throw new Error('該點不在景範圍或為 NoData');
+    $('results').innerHTML=`<div class="scene"><b>點查 NDVI = ${(+v).toFixed(3)}</b><br>
+      位置 ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}<br>
+      Sentinel-2 ${f.properties.datetime.slice(0,10)} 雲量 ${(+f.properties['eo:cloud_cover']).toFixed(0)}%<br>
+      <span style="color:#9db8a8">單像元 10m，判讀需注意混合像元與陰影</span></div>`;
+    msg(`NDVI = ${(+v).toFixed(3)}（${f.properties.datetime.slice(0,10)}）`,6500);
+  }catch(e){msg('⚠ 點查失敗：'+e.message,6500);}
+});
+
+// ---------- 引用 BibTeX ----------
+$('citeBtn').addEventListener('click',()=>{
+  const today=new Date().toISOString().slice(0,10),y=$('year').value;
+  const bib=`% 台灣森林遙測研究工作台匯出 ${today}
+% 目前檢視：${y} 年，季節 ${season()}，底圖 ${curMeta?curMeta.sensor:''}，指標 ${idxMeta||'無'}
+% 對比：${cmpOn?$('cmpMode').value+' '+$('yL').value+' vs '+$('yR').value:'未開啟'}
+
+@misc{mod13q1,
+  author = {Didan, Kamel},
+  title = {MODIS/Terra Vegetation Indices 16-Day L3 Global 250m SIN Grid V061},
+  year = {2021},
+  doi = {10.5067/MODIS/MOD13Q1.061},
+  note = {NASA Land Processes DAAC. Accessed ${today} via NASA GIBS}
+}
+@misc{sentinel2,
+  author = {{European Space Agency}},
+  title = {Sentinel-2 Level-2A},
+  note = {Copernicus Sentinel data, accessed ${today} via Earth Search STAC / EOX cloudless}
+}
+@misc{landsat,
+  author = {{U.S. Geological Survey}},
+  title = {Landsat Collection 2},
+  note = {Accessed ${today} via NASA GIBS WELD / Earth Search STAC}
+}
+`;
+  download('citation.bib',bib,'text/plain');msg('引用 BibTeX 已下載（含檢視參數與 DOI，投稿請再核對期刊格式）');
+});
+
+// ---------- PNG ----------
+$('pngBtn').addEventListener('click',async()=>{
+  msg('產生 PNG 中…');
+  try{
+    const canvas=await html2canvas(document.body,{useCORS:true,logging:false,ignoreElements:el=>el.id==='bar'||el.id==='topbar'||el.id==='msg'||el.id==='barToggle'||el.id==='swipe'});
+    const a=document.createElement('a');
+    a.download=`taiwan-forest-${cmpOn?$('cmpMode').value+'-'+$('yL').value+'vs'+$('yR').value:$('year').value+'-'+(curIdx||'truecolor')}.png`;
+    a.href=canvas.toDataURL('image/png');a.click();msg('PNG 已下載（論文圖請另標指北針/比例尺/資料來源）',6500);
+  }catch(e){msg('⚠ PNG 失敗（圖磚跨域限制），請用瀏覽器截圖',6500);}
+});
+</script></body></html>
